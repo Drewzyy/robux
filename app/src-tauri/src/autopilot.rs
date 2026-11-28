@@ -474,8 +474,9 @@ fn code_audit(root: &Path, a: &mut Autopilot, all: &[Change]) {
     }
     let mid = a.milestones.iter().find(|m| m.status == "working" || m.status == "revising").or_else(|| a.milestones.iter().rev().find(|m| m.status != "waiting")).map(|m| m.id.clone()).unwrap_or_else(|| "build".into());
     let job = "Code audit (self-improvement): read projects/<game>'s code and make it better without changing how the game plays. Find and fix: work done every frame that need not be, tables or connections that grow and are never cleaned up, remote events fired too often, DataStore calls without pcall and retries, duplicated code that should be one module, slow searches through the whole workspace, and anything the build checks warn about. Smallest safe changes only; the game must still build. In change.md list each change, why, and what you measured or checked.";
-    post(a, "autopilot", Some("builder"), "Code audit: Builder checks the game's code for waste and bugs and fixes them.");
-    let _ = queue(root, a, &mid, "builder", job, &format!("audit/{}", n + 1), 0, "autopilot", None, "change");
+    if queue(root, a, &mid, "builder", job, &format!("audit/{}", n + 1), 0, "autopilot", None, "change").is_ok() {
+        post(a, "autopilot", Some("builder"), "Code audit: Builder checks the game's code for waste and bugs and fixes them.");
+    }
 }
 
 /// The one rule that stops every kind of loop seen so far (retries,

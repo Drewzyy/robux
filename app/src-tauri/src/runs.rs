@@ -172,7 +172,14 @@ pub fn prepare_with_id(
         .ok_or_else(|| format!("unknown agent {agent:?} (not in studio/agents.json)"))?;
     let agent_file = root.join("vault/.claude/agents").join(format!("{agent}.md"));
     if !agent_file.is_file() {
-        return Err(format!("agent file missing: {}", agent_file.display()));
+        // Restore the vault's agents from the app's own copy once, then check again.
+        static TRIED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if !TRIED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            let _ = crate::studio::sync_release(root);
+        }
+        if !agent_file.is_file() {
+            return Err(format!("agent file missing: {} (BrewixGames could not restore the agents from its own copy; reinstall the newest version)", agent_file.display()));
+        }
     }
     let pricing = cost::load_pricing(root)?;
     let mut estimate = cost::estimate(agent, profile, prompt, &pricing)?;

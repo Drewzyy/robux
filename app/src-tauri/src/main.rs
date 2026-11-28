@@ -852,6 +852,12 @@ async fn ollama_move_models(app: AppHandle) -> Result<String, String> {
     if from == dest {
         return Ok(format!("Models are already in {}.", dest.display()));
     }
+    // Only ever move a real Ollama model folder, never the studio itself or
+    // any folder that holds it (that would carry the vault and runs along).
+    let looks_like_models = from.join("blobs").is_dir() && from.join("manifests").is_dir();
+    if !looks_like_models || r.starts_with(&from) || dest.starts_with(&from) {
+        return Err(format!("{} is not an Ollama model folder (it needs blobs and manifests), so nothing was moved.", from.display()));
+    }
     std::thread::spawn(move || {
         // Ollama must not hold the files while they move.
         if cfg!(windows) {

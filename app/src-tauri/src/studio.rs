@@ -485,7 +485,11 @@ pub fn bundled_template() -> Option<PathBuf> {
 pub fn sync_release(root: &Path) -> Option<String> {
     let tag = crate::update::release_tag()?;
     let stamp = root.join("studio/.release");
-    if fs::read_to_string(&stamp).map(|t| t.trim() == tag).unwrap_or(false) {
+    // Agents missing (deleted or moved by mistake): restore them now, even
+    // when this build already refreshed the vault once.
+    let agents_ok = fs::read_dir(root.join("vault/.claude/agents")).map(|d| d.flatten().any(|e| e.path().extension().map(|x| x == "md").unwrap_or(false))).unwrap_or(false)
+        && root.join("studio/agents.json").is_file();
+    if agents_ok && fs::read_to_string(&stamp).map(|t| t.trim() == tag).unwrap_or(false) {
         return None;
     }
     let t = bundled_template()?;
