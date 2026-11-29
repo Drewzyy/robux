@@ -216,6 +216,14 @@ pub fn lights() -> Vec<Light> {
 /// reopens it when src changed since BrewixGames last opened it (closing the
 /// Studio window BrewixGames opened before, never one Andrew opened).
 /// Returns the place path and whether it was just reopened.
+static OUR_STUDIO: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(vec![]);
+
+fn close_our_studio() {
+    for pid in OUR_STUDIO.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
+        let _ = if cfg!(windows) { crate::paths::command("taskkill").args(["/PID", &pid.to_string(), "/F"]).output() } else { crate::paths::command("kill").arg(pid.to_string()).output() };
+    }
+}
+
 pub fn fresh_place(root: &std::path::Path, slug: &str) -> Option<(String, bool)> {
     static OPENED: std::sync::Mutex<Vec<(String, std::time::SystemTime, Option<u32>)>> = std::sync::Mutex::new(vec![]);
     let src = root.join("projects").join(slug).join("src");
@@ -243,8 +251,58 @@ pub fn fresh_place(root: &std::path::Path, slug: &str) -> Option<(String, bool)>
         }
     };
     o.push((slug.to_string(), std::time::SystemTime::now(), pid));
+    if let Some(p) = pid {
+        OUR_STUDIO.lock().unwrap_or_else(|e| e.into_inner()).push(p);
+    }
     drop(o);
     // Give Studio time to load the place before the agent connects.
     std::thread::sleep(std::time::Duration::from_secs(30));
     Some((place.display().to_string(), true))
+}
+
+/// When BrewixGames closes: save the Blender scene and quit Blender, and
+/// close Roblox Studio. The Studio place BrewixGames opened is built from the
+/// game's src, so nothing is lost closing it; any other Studio window gets a
+/// normal close (Studio asks about unsaved changes itself).
+pub fn save_and_close_apps(root: &std::path::Path) {
+    // Blender: ask its MCP add-on to save (into the tools folder when the
+    // scene was never saved) and quit.
+    if blender_addon_listening() {
+        let fallback = root.join("tools").join("blender").join(format!("autosave-{}.blend", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+        let code = format!(
+            "import bpy\ntry:\n    if bpy.data.filepath:\n        bpy.ops.wm.save_mainfile()\n    else:\n        bpy.ops.wm.save_as_mainfile(filepath=r'{}')\nexcept Exception as e:\n    print('save failed', e)\nbpy.app.timers.register(lambda: bpy.ops.wm.quit_blender(), first_interval=1.0)\n",
+            fallback.display()
+        );
+        let msg = serde_json::json!({ "type": "execute_code", "params": { "code": code } }).to_string();
+        if let Ok(mut s) = std::net::TcpStream::connect_timeout(&"127.0.0.1:9876".parse().unwrap(), std::time::Duration::from_millis(800)) {
+            use std::io::{Read, Write};
+            let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+            let _ = s.write_all(msg.as_bytes());
+            let mut buf = [0u8; 512];
+            let _ = s.read(&mut buf);
+        }
+        for _ in 0..8 {
+            if !is_running(BLENDER_PROCESS) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+    }
+    if is_running(BLENDER_PROCESS) {
+        close_gracefully(BLENDER_PROCESS);
+    }
+    // Studio: the window BrewixGames opened from src closes at once; others
+    // get a normal close.
+    close_our_studio();
+    if is_running(STUDIO_PROCESS) {
+        close_gracefully(STUDIO_PROCESS);
+    }
+}
+
+fn close_gracefully(name: &str) {
+    if cfg!(windows) {
+        let _ = crate::paths::command("taskkill").args(["/IM", name]).output();
+    } else {
+        let _ = crate::paths::command("pkill").args(["-TERM", "-x", name]).output();
+    }
 }

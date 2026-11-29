@@ -1468,6 +1468,8 @@ fn main() {
             if let tauri::RunEvent::Exit = event {
                 if let Ok(r) = paths::studio_root() {
                     bridge::pause_all_for_restart(&r);
+                    // Save Blender's scene and close Blender and Studio with the app.
+                    studio_core::connect::save_and_close_apps(&r);
                 }
             }
         });
