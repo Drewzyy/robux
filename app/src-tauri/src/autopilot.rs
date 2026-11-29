@@ -526,7 +526,7 @@ pub fn force_next_if_idle(root: &Path, slug: &str) -> bool {
         if jobs.iter().any(|c| ["queued", "working"].contains(&c.status.as_str())) {
             return false;
         }
-        let cutoff = (chrono::Utc::now() - chrono::Duration::hours(2)).to_rfc3339();
+        let cutoff = (chrono::Utc::now() - chrono::Duration::minutes(30)).to_rfc3339();
         let last = jobs.iter().flat_map(|c| [Some(c.created_at.clone()), c.finished_at.clone()]).flatten().max().unwrap_or_default();
         if last > cutoff {
             return false;
@@ -534,7 +534,7 @@ pub fn force_next_if_idle(root: &Path, slug: &str) -> bool {
         let Some(i) = a.milestones.iter().position(|m| m.status == "working" || m.status == "revising") else { return false };
         let id = a.milestones[i].id.clone();
         for c in jobs.iter().filter(|c| c.milestone.as_deref() == Some(id.as_str()) && c.status == "failed") {
-            changes::mark_skipped(root, &c.id, "Skipped by the Warden: the step sat idle for 2 hours.");
+            changes::mark_skipped(root, &c.id, "Skipped by the Warden: the step sat idle for 30 minutes.");
         }
         if id == "quality" {
             a.milestones[i].round += 1;
@@ -543,7 +543,7 @@ pub fn force_next_if_idle(root: &Path, slug: &str) -> bool {
             a.milestones[i].approved_at = Some(crate::now_rfc3339());
         }
         let t = a.milestones[i].title.clone();
-        post(&mut a, "warden", None, &format!("{t} sat idle for 2 hours with nothing running; the Warden moved the game on."));
+        post(&mut a, "warden", None, &format!("{t} sat idle for 30 minutes with nothing running; the Warden moved the game on."));
         let _ = save(root, &a);
     }
     advance(root, slug);
@@ -968,7 +968,7 @@ fn quality_step(root: &Path, a: &mut Autopilot, i: usize, all: &[Change]) {
     }
     // Rethink (after scores stopped improving) must finish before benchmarking.
     if let Some(t) = get(&format!("quality/{r}/rethink")) {
-        if t.status != "done" {
+        if open(&t) {
             return;
         }
     }
@@ -1051,7 +1051,9 @@ fn quality_step(root: &Path, a: &mut Autopilot, i: usize, all: &[Change]) {
     }
     // Fixes of this round: wait until every one is done (failures are
     // retried and rescued by on_finish).
-    if !fix_keys.iter().all(|k| get(k).map(|c| c.status == "done").unwrap_or(false)) {
+    // (A fix that failed for good counts as finished: waiting on it stalled
+    // the whole step.)
+    if fix_keys.iter().any(|k| get(k).map(|c| open(&c)).unwrap_or(false)) {
         return;
     }
     // Tester: check this round's fixes work together before scoring again.
@@ -1062,7 +1064,7 @@ fn quality_step(root: &Path, a: &mut Autopilot, i: usize, all: &[Change]) {
             let _ = queue(root, a, "quality", "playtest", &job, &test_key, 0, "autopilot", None, "change");
             return;
         }
-        Some(t) if t.status != "done" => return,
+        Some(t) if open(&t) => return,
         _ => {}
     }
     // Next round. If the score stopped climbing for two rounds, Lead
@@ -1879,7 +1881,7 @@ mod tests {
         g.milestones[1].status = "working".into();
         save(&root, &g).unwrap();
         // Every job is finished and old; nothing is running.
-        let old = (chrono::Utc::now() - chrono::Duration::hours(3)).to_rfc3339();
+        let old = (chrono::Utc::now() - chrono::Duration::hours(1)).to_rfc3339();
         for c in mine(&root, &a.slug) { changes::update_for_test(&root, &c.id, |x| { x.status = "done".into(); x.created_at = old.clone(); x.finished_at = Some(old.clone()); }); }
         assert!(force_next_if_idle(&root, &a.slug));
         let g = load(&root, &a.slug).unwrap();

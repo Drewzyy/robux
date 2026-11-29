@@ -46,3 +46,5 @@ Keep all of these when changing the app. Each one exists because it really happe
 | Agents sent to Claude while Claude's usage was used up, failing every few minutes | Claude is used for a struggling agent only when its usage is not used up; two Claude runs that never start in 20 min also count as "used up" and switch the app to local | runs.rs `claude_limited`, main.rs `auto_local` |
 | Claude signed out while jobs kept going to it | Signed out counts as "used up": work stays on the local model until Andrew signs in | runs.rs `claude_limited`, connect.rs `claude_ready` |
 | Test & improve waiting forever on a benchmark that failed or was skipped | A failed or skipped benchmark starts the next round; each round's jobs are exempt from the same-text guard (tested) | `quality_step` |
+| Test & improve waiting forever on a rethink, a fix or a test that failed | Each waits only while that job is running; a failed one counts as finished | `quality_step` |
+| Any stall not caught above | The Warden moves an idle game on after 30 minutes (was 2 hours) | `force_next_if_idle` |
