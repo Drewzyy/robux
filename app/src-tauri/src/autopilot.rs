@@ -660,6 +660,11 @@ fn shown_jobs(jobs: Vec<Change>) -> Vec<Change> {
 
 /// Code audits, the Warden's "decide the next work" for Lead, and rescues
 /// of either: useful, but never a reason to hold a step open or retry forever.
+/// Paused with Pause (not by Claude's usage limit).
+fn paused_by_andrew(root: &Path, c: &Change) -> bool {
+    crate::runs::load(root, &c.run_id).ok().and_then(|r| r.resume_at).map(|t| t.starts_with("9999")).unwrap_or(false)
+}
+
 /// A step's own planned job: key "<step>/<wave>/<n>".
 fn planned_key(key: &str) -> bool {
     let p: Vec<&str> = key.split('/').collect();
@@ -961,7 +966,9 @@ fn quality_step(root: &Path, a: &mut Autopilot, i: usize, all: &[Change]) {
     a.milestones[i].round = r;
     let lat = latest(all, "quality");
     let get = |k: &str| lat.iter().find(|c| c.key.as_deref() == Some(k)).cloned();
-    let open = |c: &Change| ["queued", "working", "paused"].contains(&c.status.as_str());
+    // A job Andrew paused by hand does not hold the quality loop (it waited
+    // forever behind a paused Tuner); it carries on when he resumes it.
+    let open = |c: &Change| ["queued", "working"].contains(&c.status.as_str()) || (c.status == "paused" && !paused_by_andrew(root, c));
     // Notes from Andrew in this milestone come first.
     if lat.iter().any(|c| c.key.as_deref().map(|k| k.contains("/note/")).unwrap_or(false) && open(c)) {
         return;
@@ -1546,7 +1553,7 @@ pub fn view(root: &Path, slug: &str) -> Result<Value, String> {
             let key = c.key.clone().unwrap_or_default();
             let rescues = all.iter().filter(|x| x.key.as_deref().map(|k| k.starts_with("rescue|") && k.ends_with(&format!("|{key}"))).unwrap_or(false)).count();
             let out_of_tries = stuck(&c);
-            json!({ "id": c.id, "agent": c.agent, "text": c.text, "status": c.status, "stuck": false, "rescuing": out_of_tries, "rescues": rescues, "launch_failed": changes::launch_failed(&c), "retry_at": c.not_before, "questions": questions, "attempt": c.attempt, "summary": c.summary, "cost_usd": c.cost_usd, "run_id": c.run_id, "source": c.source,
+            json!({ "id": c.id, "agent": c.agent, "text": c.text, "status": c.status, "stuck": false, "rescuing": out_of_tries, "rescues": rescues, "launch_failed": changes::launch_failed(&c), "held": c.status == "paused" && paused_by_andrew(root, &c), "retry_at": c.not_before, "questions": questions, "attempt": c.attempt, "summary": c.summary, "cost_usd": c.cost_usd, "run_id": c.run_id, "source": c.source,
                     "output": d.join(&out).is_file().then(|| format!("runs/{}/{out}", c.run_id)), "mockups": mocks })
         }).collect();
         json!({ "id": m.id, "title": m.title, "status": m.status, "review": tpl.get(i).map(|t| t.2).unwrap_or(""), "jobs": jobs })
