@@ -83,7 +83,7 @@ pub fn rounds(root: &Path) -> Vec<String> {
     }
     // 3. Running games with an idle team.
     for g in crate::autopilot::list(root).into_iter().filter(|g| g.status == "running") {
-        let open = |root: &Path| crate::changes::list(root).into_iter().any(|c| c.autopilot.as_deref() == Some(g.slug.as_str()) && ["queued", "working", "paused"].contains(&c.status.as_str()));
+        let open = |root: &Path| crate::changes::list(root).into_iter().any(|c| c.autopilot.as_deref() == Some(g.slug.as_str()) && ["queued", "working"].contains(&c.status.as_str()));
         if open(root) {
             continue;
         }

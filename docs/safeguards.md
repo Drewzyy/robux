@@ -49,3 +49,4 @@ Keep all of these when changing the app. Each one exists because it really happe
 | Test & improve waiting forever on a rethink, a fix or a test that failed | Each waits only while that job is running; a failed one counts as finished | `quality_step` |
 | Any stall not caught above | The Warden moves an idle game on after 30 minutes (was 2 hours) | `force_next_if_idle` |
 | A job paused by hand (Tuner) holding Test & improve for hours; "usage ran out" card shown for it | Hand-paused jobs never hold a step; the card shows only for jobs paused by the usage limit | `quality_step`, `paused_by_andrew`, app.js |
+| The Warden skipping a game because one job was paused (a day with nothing done) | The Warden and the quality loop ignore paused jobs; the "usage ran out" card shows only when the limit is detected now | warden.rs, `quality_step`, app.js |

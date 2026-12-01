@@ -968,7 +968,10 @@ fn quality_step(root: &Path, a: &mut Autopilot, i: usize, all: &[Change]) {
     let get = |k: &str| lat.iter().find(|c| c.key.as_deref() == Some(k)).cloned();
     // A job Andrew paused by hand does not hold the quality loop (it waited
     // forever behind a paused Tuner); it carries on when he resumes it.
-    let open = |c: &Change| ["queued", "working"].contains(&c.status.as_str()) || (c.status == "paused" && !paused_by_andrew(root, c));
+    // Paused jobs (by hand or by the usage limit) never hold the quality
+    // loop: a paused Tuner stopped the whole game for a day. They carry on
+    // when resumed.
+    let open = |c: &Change| ["queued", "working"].contains(&c.status.as_str());
     // Notes from Andrew in this milestone come first.
     if lat.iter().any(|c| c.key.as_deref().map(|k| k.contains("/note/")).unwrap_or(false) && open(c)) {
         return;
@@ -1560,7 +1563,7 @@ pub fn view(root: &Path, slug: &str) -> Result<Value, String> {
     }).collect();
     let working = all.iter().filter(|c| c.status == "working").count();
     Ok(json!({ "slug": a.slug, "title": a.title, "idea": a.idea, "status": a.status, "why": a.why, "budget_usd": a.budget_usd, "spent_usd": spent_usd, "reserved_usd": reserved,
-               "plan_run": a.plan_run, "milestones": ms, "board": a.board.iter().rev().take(80).collect::<Vec<_>>(), "working": working,
+               "plan_run": a.plan_run, "claude_limited": crate::runs::claude_limited(root), "milestones": ms, "board": a.board.iter().rev().take(80).collect::<Vec<_>>(), "working": working,
                "project": root.join("projects").join(&a.slug).join("default.project.json").is_file().then(|| format!("projects/{}", a.slug)) }))
 }
 
